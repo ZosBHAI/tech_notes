@@ -1,6 +1,7 @@
 # Databricks AUTO CDC – Use Cases, Limitations, Cost & Logging
 
 **AUTO CDC** (in Databricks Lakeflow Spark Declarative Pipelines / SDP) is a declarative flow that automatically applies change data capture events into a **Streaming Table**. It handles inserts, updates, deletes, out-of-order events, and Slowly Changing Dimensions (SCD) without hand-written `MERGE` logic.
+**Note** Auto CDC, refill or reconstruction streaming need separate design (Need further investigation)
 
 It replaces the older `APPLY CHANGES` API (same semantics, preferred name now). There is also **AUTO CDC FROM SNAPSHOT** for sources that only provide full snapshots.
 
