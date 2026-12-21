@@ -170,3 +170,187 @@ COLUMNS * EXCEPT (operation, change_ts)
 STORED AS SCD TYPE 2;
 
 ```
+## Cost of Enabling AUTO CDC
+
+AUTO CDC itself does **not** carry a separate feature fee or multiplier.
+
+Cost is driven by the underlying Lakeflow pipeline compute (DBUs) 
+plus any associated storage and cloud infrastructure.
+
+Enabling it simply requires a higher-tier pipeline edition 
+(or serverless), which changes the DBU rate.
+
+## Compute Cost Impact
+
+| Mode / Edition | Approximate DBU Rate (AWS Premium, list prices) | Notes |
+| --- | --- | --- |
+| **Serverless Lakeflow Pipelines** | ~$0.35–$0.40 / DBU | Recommended default. Infrastructure included. AUTO CDC fully supported. |
+| **Classic Core** | ~$0.20 / DBU | AUTO CDC **not** available. |
+| **Classic Pro** | ~$0.25 / DBU | AUTO CDC supported. |
+| **Classic Advanced** | ~$0.36 / DBU | AUTO CDC + expectations + advanced monitoring. |
+
+- Moving from **Core → Pro** (or using Serverless) is the main "cost of enabling" AUTO CDC on classic compute.
+- Serverless is usually the cheapest and simplest option for most CDC workloads (pay only while running in triggered mode).
+- Continuous mode keeps compute alive 24/7 and is significantly more expensive — use only when sub-minute latency is required.
+- Benchmarks show AUTO CDC is often cheaper than equivalent hand-written Structured Streaming + MERGE pipelines (reported 71–96% better performance-per-dollar for SCD Type 1/2 in recent releases).
+
+### Additional Cost Drivers Specific to AUTO CDC
+
+- **SCD Type 2 / Bitemporal:** More rows written (history versions) → higher storage and more data scanned on full refreshes.
+- **Tombstones (for late deletes in SCD Type 2):** Temporary extra storage until garbage-collected.
+- **Full Refresh:** Reprocesses the entire history — can be expensive on large tables.
+- **Snapshot CDC:** Comparing large consecutive snapshots can consume more compute than a true change feed.
+- **Predictive Optimization / Maintenance:** Operations such as `OPTIMIZE` and `VACUUM` run automatically and are billed as normal pipeline or background compute.
+
+### Storage Cost
+
+- Target is a normal Unity Catalog managed Delta (or Iceberg) table.
+- SCD Type 2 / Bitemporal increases table size over time.
+- Change Data Feed on the *source* (if using Delta CDF) has a small write overhead and retention cost.
+- No special **AUTO CDC storage surcharge**.
+
+## Logging & Observability (Event Log)
+
+AUTO CDC integrates with the standard **pipeline event log** 
+(queryable Delta table). No extra logging product is required.
+
+### Standard Pipeline Event Log
+
+The standard pipeline event log includes:
+
+- Flow start/end, status, and duration.
+- Data quality expectation results (if defined).
+- Lineage and dependency information.
+
+### AUTO CDC-Specific Metrics
+
+The following metrics are available for regular AUTO CDC flows, 
+but not always for `AUTO CDC FROM SNAPSHOT`:
+
+- `num_upserted_rows`
+- `num_deleted_rows`
+
+These metrics appear in the event log and pipeline UI.
+
+### Additional Notes
+
+- Event log is stored in the pipeline's storage location (or Unity Catalog) and incurs normal Delta storage and query costs.
+- For production monitoring, query the event log or system tables (`system.lakeflow.*` / billing views) to track DBU consumption.
+- No separate **CDC audit log** product — everything lives in the pipeline event log and Delta transaction history of the target table.
+- Bitemporal tables add extra system columns, which slightly increase storage and log verbosity.
+
+## Cost Optimization Recommendations
+
+1. Prefer **Serverless + Triggered** mode unless continuous low latency is mandatory.
+2. Use **SCD Type 1** when history is not required (cheaper storage and simpler processing).
+3. Limit tracked columns in SCD Type 2 to reduce version explosion.
+4. Set a realistic tombstone garbage collection (GC) threshold — longer retention means more temporary storage.
+5. Avoid frequent full refreshes; design for incremental operation.
+6. Monitor the event log and system billing tables to attribute costs to specific pipelines or flows.
+7. Combine with Predictive Optimization so maintenance operations such as compaction and vacuum are efficient.
+
+## Conclusion
+
+AUTO CDC is the recommended way to implement production CDC 
+and SCD patterns on Databricks.
+
+It eliminates the bulk of fragile MERGE + windowing code, 
+correctly handles out-of-order data, and integrates cleanly 
+with expectations, Unity Catalog, and the rest of the 
+declarative pipeline model.
+
+The primary cost of enabling it is the requirement for 
+**Pro/Advanced (Classic) or Serverless**.
+
+Once enabled, the feature itself is usually *more cost-efficient* 
+than equivalent custom MERGE pipelines because of optimized 
+execution and reduced engineering overhead.
+
+Extra logging does not require a separate logging product 
+(standard event log + CDC-specific metrics), although normal 
+storage and query costs apply.
+
+Storage grows mainly with the history you choose to retain 
+(SCD Type 2 / Bitemporal).- Moving from **Core → Pro** (or using Serverless) is the main "cost of enabling" AUTO CDC on classic compute.
+- Serverless is usually the cheapest and simplest option for most CDC workloads (pay only while running in triggered mode).
+- Continuous mode keeps compute alive 24/7 and is significantly more expensive — use only when sub-minute latency is required.
+- Benchmarks show AUTO CDC is often cheaper than equivalent hand-written Structured Streaming + MERGE pipelines (reported 71–96% better performance-per-dollar for SCD Type 1/2 in recent releases).
+
+### Additional Cost Drivers Specific to AUTO CDC
+
+- **SCD Type 2 / Bitemporal:** More rows written (history versions) → higher storage and more data scanned on full refreshes.
+- **Tombstones (for late deletes in SCD Type 2):** Temporary extra storage until garbage-collected.
+- **Full Refresh:** Reprocesses the entire history — can be expensive on large tables.
+- **Snapshot CDC:** Comparing large consecutive snapshots can consume more compute than a true change feed.
+- **Predictive Optimization / Maintenance:** Operations such as `OPTIMIZE` and `VACUUM` run automatically and are billed as normal pipeline or background compute.
+
+### Storage Cost
+
+- Target is a normal Unity Catalog managed Delta (or Iceberg) table.
+- SCD Type 2 / Bitemporal increases table size over time.
+- Change Data Feed on the *source* (if using Delta CDF) has a small write overhead and retention cost.
+- No special **AUTO CDC storage surcharge**.
+
+## Logging & Observability (Event Log)
+
+AUTO CDC integrates with the standard **pipeline event log** 
+(queryable Delta table). No extra logging product is required.
+
+### Standard Pipeline Event Log
+
+The standard pipeline event log includes:
+
+- Flow start/end, status, and duration.
+- Data quality expectation results (if defined).
+- Lineage and dependency information.
+
+### AUTO CDC-Specific Metrics
+
+The following metrics are available for regular AUTO CDC flows, 
+but not always for `AUTO CDC FROM SNAPSHOT`:
+
+- `num_upserted_rows`
+- `num_deleted_rows`
+
+These metrics appear in the event log and pipeline UI.
+
+### Additional Notes
+
+- Event log is stored in the pipeline's storage location (or Unity Catalog) and incurs normal Delta storage and query costs.
+- For production monitoring, query the event log or system tables (`system.lakeflow.*` / billing views) to track DBU consumption.
+- No separate **CDC audit log** product — everything lives in the pipeline event log and Delta transaction history of the target table.
+- Bitemporal tables add extra system columns, which slightly increase storage and log verbosity.
+
+## Cost Optimization Recommendations
+
+1. Prefer **Serverless + Triggered** mode unless continuous low latency is mandatory.
+2. Use **SCD Type 1** when history is not required (cheaper storage and simpler processing).
+3. Limit tracked columns in SCD Type 2 to reduce version explosion.
+4. Set a realistic tombstone garbage collection (GC) threshold — longer retention means more temporary storage.
+5. Avoid frequent full refreshes; design for incremental operation.
+6. Monitor the event log and system billing tables to attribute costs to specific pipelines or flows.
+7. Combine with Predictive Optimization so maintenance operations such as compaction and vacuum are efficient.
+
+## Conclusion
+
+AUTO CDC is the recommended way to implement production CDC 
+and SCD patterns on Databricks.
+
+It eliminates the bulk of fragile MERGE + windowing code, 
+correctly handles out-of-order data, and integrates cleanly 
+with expectations, Unity Catalog, and the rest of the 
+declarative pipeline model.
+
+The primary cost of enabling it is the requirement for 
+**Pro/Advanced (Classic) or Serverless**.
+
+Once enabled, the feature itself is usually *more cost-efficient* 
+than equivalent custom MERGE pipelines because of optimized 
+execution and reduced engineering overhead.
+
+Extra logging does not require a separate logging product 
+(standard event log + CDC-specific metrics), although normal 
+storage and query costs apply.
+
+Storage grows mainly with the history you choose to retain 
+(SCD Type 2 / Bitemporal).
