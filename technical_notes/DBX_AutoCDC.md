@@ -83,6 +83,7 @@ APPLY AS DELETE WHEN operation = 'DELETE'
 SEQUENCE BY change_ts
 COLUMNS * EXCEPT (operation, change_ts)
 STORED AS SCD TYPE 2;# Databricks AUTO CDC – Use Cases, Limitations, Cost & Logging
+```
 
 **AUTO CDC** (in Databricks Lakeflow Spark Declarative Pipelines / SDP) is a declarative flow that automatically applies change data capture events into a **Streaming Table**. It handles inserts, updates, deletes, out-of-order events, and Slowly Changing Dimensions (SCD) without hand-written `MERGE` logic.
 
@@ -167,3 +168,5 @@ APPLY AS DELETE WHEN operation = 'DELETE'
 SEQUENCE BY change_ts
 COLUMNS * EXCEPT (operation, change_ts)
 STORED AS SCD TYPE 2;
+
+```
